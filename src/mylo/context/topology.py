@@ -91,6 +91,9 @@ def build_topology(registries: Registries, memory: MemoryFile | None = None) -> 
             # Skip empty areas — they're noise in the prompt.
             continue
         entry: dict[str, Any] = {}
+        floor = registries.floors.get(registries.areas[aid].floor_id or "")
+        if floor is not None:
+            entry["floor"] = floor.name
         if domains:
             entry["domains"] = _format_counter(domains)
         if devices_per_area.get(aid):
@@ -145,6 +148,8 @@ def format_topology(topology: dict[str, Any]) -> str:
         lines.append("areas:")
         for name, entry in areas.items():
             lines.append(f"  {name}:")
+            if "floor" in entry:
+                lines.append(f"    floor: {entry['floor']}")
             if "domains" in entry:
                 lines.append(f"    {entry['domains']}")
             if "devices" in entry:

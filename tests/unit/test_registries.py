@@ -112,3 +112,31 @@ def test_unassigned_excludes_entities_whose_device_has_an_area() -> None:
     # so it inherits and should NOT be unassigned. light.orphan has no
     # device at all → unassigned.
     assert unassigned == {"light.orphan"}
+
+
+class _FloorClient:
+    def __init__(self, floors: object) -> None:
+        self._floors = floors
+
+    async def send_command(self, type_: str, **_: object) -> object:
+        if type_ == "config/floor_registry/list":
+            if isinstance(self._floors, Exception):
+                raise self._floors
+            return self._floors
+        return []
+
+
+async def test_refresh_loads_floors() -> None:
+    reg = Registries()
+    reg._client = _FloorClient([{"floor_id": "basement", "name": "Basement", "level": -1}])  # type: ignore[assignment]
+    await reg.refresh(force=True)
+    assert reg.floors["basement"].level == -1
+
+
+async def test_refresh_survives_ha_without_floors() -> None:
+    from mylo.ha.ws_client import CommandError
+
+    reg = Registries()
+    reg._client = _FloorClient(CommandError("unknown_command", "Unknown command."))  # type: ignore[assignment]
+    await reg.refresh(force=True)
+    assert reg.floors == {}

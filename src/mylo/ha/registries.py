@@ -32,7 +32,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from mylo.ha.ws_client import CommandTimeout, HaWsClient, Subscription
+from mylo.ha.ws_client import CommandError, CommandTimeout, HaWsClient, Subscription
 from mylo.logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -62,6 +62,10 @@ class EntityEntry:
     # Why: when True and ``name`` is unset, HA builds the displayed name from
     # the device name, so renaming the device renames this entity on screen.
     has_entity_name: bool = False
+    icon: str | None = None
+    # Why: UI-built device triggers/actions reference entities by this id,
+    # not by entity_id, so reference scans need it.
+    registry_id: str | None = None
 
     @property
     def friendly_name(self) -> str:
@@ -85,6 +89,8 @@ class EntityEntry:
             disabled_by=raw.get("disabled_by"),
             hidden_by=raw.get("hidden_by"),
             has_entity_name=bool(raw.get("has_entity_name", False)),
+            icon=raw.get("icon"),
+            registry_id=raw.get("id"),
         )
 
 
@@ -98,6 +104,7 @@ class DeviceEntry:
     area_id: str | None
     labels: tuple[str, ...]
     disabled_by: str | None
+    config_entries: tuple[str, ...] = ()
 
     @property
     def display_name(self) -> str:
@@ -115,6 +122,12 @@ class DeviceEntry:
             area_id=raw.get("area_id"),
             labels=tuple(labels),
             disabled_by=raw.get("disabled_by"),
+            # Why: newer HA gives each device one ``config_entry_id`` and keeps
+            # ``config_entries`` only for compatibility (going away in 2027.8).
+            config_entries=tuple(
+                raw.get("config_entries")
+                or ([raw["config_entry_id"]] if raw.get("config_entry_id") else [])
+            ),
         )
 
 
@@ -151,6 +164,21 @@ class LabelEntry:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class FloorEntry:
+    floor_id: str
+    name: str
+    level: int | None
+
+    @classmethod
+    def from_raw(cls, raw: dict[str, Any]) -> FloorEntry:
+        return cls(
+            floor_id=raw["floor_id"],
+            name=raw.get("name", raw["floor_id"]),
+            level=raw.get("level"),
+        )
+
+
 @dataclass(slots=True)
 class Registries:
     """Live cache of HA registries. Created via :meth:`attach`."""
@@ -159,6 +187,7 @@ class Registries:
     devices: dict[str, DeviceEntry] = field(default_factory=dict)
     areas: dict[str, AreaEntry] = field(default_factory=dict)
     labels: dict[str, LabelEntry] = field(default_factory=dict)
+    floors: dict[str, FloorEntry] = field(default_factory=dict)
 
     _client: HaWsClient | None = None
     _refresh_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -195,6 +224,7 @@ class Registries:
             "device_registry_updated",
             "area_registry_updated",
             "label_registry_updated",
+            "floor_registry_updated",
         ):
             sub = await client.subscribe_events(event_type, reg._make_handler(event_type))
             reg._subs.append(sub)
@@ -229,6 +259,17 @@ class Registries:
             self._client.send_command("config/label_registry/list", timeout=timeout),
         )
 
+    async def _fetch_floors(self, timeout: float) -> None:  # noqa: ASYNC109
+        # Why: separate from _fetch_all and failure-tolerant — floors are
+        # optional context, and a refresh must never fail because of them.
+        assert self._client is not None
+        try:
+            raw = await self._client.send_command("config/floor_registry/list", timeout=timeout)
+        except (CommandError, CommandTimeout, TimeoutError):
+            log.warning("ha.registries.floors_unavailable")
+            return
+        self._replace_floors(raw)
+
     async def refresh(self, *, force: bool = False) -> None:
         async with self._refresh_lock:
             now = time.monotonic()
@@ -252,6 +293,7 @@ class Registries:
             self._replace_devices(devices_raw)
             self._replace_areas(areas_raw)
             self._replace_labels(labels_raw)
+            await self._fetch_floors(timeout)
             self._last_full_refresh = time.monotonic()
             log.info(
                 "ha.registries.loaded",
@@ -259,6 +301,7 @@ class Registries:
                 devices=len(self.devices),
                 areas=len(self.areas),
                 labels=len(self.labels),
+                floors=len(self.floors),
             )
 
     async def refresh_for(self, event_type: str) -> None:
@@ -291,6 +334,8 @@ class Registries:
                 self._replace_labels(
                     await self._client.send_command("config/label_registry/list", timeout=timeout)
                 )
+            if "floor_registry_updated" in pending:
+                await self._fetch_floors(timeout)
         except (CommandTimeout, TimeoutError):
             # Degrade: a slow registry refresh keeps the warm copy.
             log.warning("ha.registries.refresh_for_timeout_keeping_warm", pending=sorted(pending))
@@ -313,6 +358,10 @@ class Registries:
     def _replace_labels(self, raw: Any) -> None:
         items = raw if isinstance(raw, list) else []
         self.labels = {el["label_id"]: LabelEntry.from_raw(el) for el in items}
+
+    def _replace_floors(self, raw: Any) -> None:
+        items = raw if isinstance(raw, list) else []
+        self.floors = {f["floor_id"]: FloorEntry.from_raw(f) for f in items}
 
     # ─── Read helpers ───────────────────────────────────────────────────────
 

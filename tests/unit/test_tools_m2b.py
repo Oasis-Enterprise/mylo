@@ -227,6 +227,7 @@ def _ctx(tmp_path: Path) -> ToolContext:
         "config/device_registry/list": [],
         "config/area_registry/list": [],
         "config/label_registry/list": [],
+        "config/floor_registry/list": [],
     }
 
     # Fill in the registry list commands from the actual registry now that
