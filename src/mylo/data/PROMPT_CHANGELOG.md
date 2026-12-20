@@ -5,6 +5,19 @@ first-class versioned artifacts. Every change to ``system_prompt.txt``
 bumps the version in the first line of that file and adds an entry
 here explaining what changed and why.
 
+## 0.12.0 — 2026-12-20 (Registry)
+
+- `update_entities` and `modify_devices` join the tier-2 list.
+- Entity settings (enabled, visible, icon, aliases, Assist exposure,
+  display precision) route to update_entities.
+- Before disabling, Mylo names the automations, scripts and dashboards
+  that will stop working (from the preview's references).
+- Device removal is permanent and can unpair Zigbee / Z-Wave devices:
+  prefer disable unless the user wants the device gone; on
+  not_supported, offer disable.
+- Floors are managed through modify_areas; the topology now shows each
+  area's floor.
+
 ## 0.11.0 — 2026-12-20 (Devices)
 
 - Write flow: `rename_devices` joins the tier-2 list. Mylo had no way to
