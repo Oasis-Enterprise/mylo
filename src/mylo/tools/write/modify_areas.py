@@ -24,6 +24,13 @@ Operations:
   delete      — ``config/area_registry/delete`` with ``area_id``
   assign_device  — ``config/device_registry/update`` with ``device_id`` + ``area_id``
   assign_entity  — ``config/entity_registry/update`` with ``entity_id`` + ``area_id``
+
+Floors (areas sit on floors; HA uses them for voice and dashboard grouping):
+  list_floors   — floors with their level and areas (no approval needed)
+  create_floor  — ``config/floor_registry/create`` with ``name`` (+ ``level``)
+  rename_floor  — ``config/floor_registry/update`` with ``floor_id`` + ``name``
+  delete_floor  — ``config/floor_registry/delete``; HA clears its areas' floor
+  assign_floor  — ``config/area_registry/update`` with ``area_id`` + ``floor_id``
 """
 
 from __future__ import annotations
@@ -35,9 +42,21 @@ from pydantic import BaseModel, ConfigDict, Field
 from mylo.ha.ws_client import CommandError
 from mylo.tools.base import Tier, ToolDefinition, ToolResult
 from mylo.tools.context import ToolContext
+from mylo.tools.lookup import resolve_floor
 from mylo.tools.registry import register
 
-Action = Literal["create", "rename", "delete", "assign_device", "assign_entity"]
+Action = Literal[
+    "create",
+    "rename",
+    "delete",
+    "assign_device",
+    "assign_entity",
+    "list_floors",
+    "create_floor",
+    "rename_floor",
+    "delete_floor",
+    "assign_floor",
+]
 
 
 class ModifyAreasParams(BaseModel):
@@ -52,13 +71,21 @@ class ModifyAreasParams(BaseModel):
     )
     new_name: str | None = Field(
         default=None,
-        description="For create: the area name. For rename: the new name.",
+        description="For create / create_floor: the name. For rename / rename_floor: the new name.",
     )
     target_ids: list[str] = Field(
         default_factory=list,
         description=(
-            "For assign_device / assign_entity: device or entity IDs to move into the area."
+            "For assign_device / assign_entity: device or entity IDs to move into the area. "
+            "For assign_floor: area ids or names to put on the floor."
         ),
+    )
+    floor: str | None = Field(
+        default=None,
+        description="For rename_floor, delete_floor, assign_floor: floor id or name.",
+    )
+    level: int | None = Field(
+        default=None, description="For create_floor: 0 = ground, -1 = basement, 1 = first up."
     )
 
 
@@ -91,6 +118,40 @@ async def handler(params: ModifyAreasParams, ctx: ToolContext) -> ToolResult:
                 "missing_param", "assign_entity requires 'area_id' and 'target_ids'"
             )
         return await _assign_entities(ctx, params.area_id, params.target_ids)
+
+    if params.action == "list_floors":
+        return _list_floors(ctx)
+
+    if params.action == "create_floor":
+        if not params.new_name:
+            return ToolResult.error("missing_param", "create_floor requires 'new_name'")
+        return await _create_floor(ctx, params.new_name, params.level)
+
+    if params.action in ("rename_floor", "delete_floor", "assign_floor"):
+        if not params.floor:
+            return ToolResult.error("missing_param", f"{params.action} requires 'floor'")
+        floor = resolve_floor(ctx, params.floor)
+        if isinstance(floor, ToolResult):
+            return floor
+        if params.action == "rename_floor":
+            if not params.new_name:
+                return ToolResult.error("missing_param", "rename_floor requires 'new_name'")
+            return await _floor_command(
+                ctx,
+                "config/floor_registry/update",
+                {"floor_id": floor.floor_id, "name": params.new_name},
+                {"action": "rename_floor", "floor_id": floor.floor_id, "new_name": params.new_name},
+            )
+        if params.action == "delete_floor":
+            return await _floor_command(
+                ctx,
+                "config/floor_registry/delete",
+                {"floor_id": floor.floor_id},
+                {"action": "delete_floor", "floor_id": floor.floor_id, "name": floor.name},
+            )
+        if not params.target_ids:
+            return ToolResult.error("missing_param", "assign_floor requires 'target_ids'")
+        return await _assign_floor(ctx, floor.floor_id, params.target_ids)
 
     return ToolResult.error("invalid_action", f"unknown action {params.action!r}")
 
@@ -174,15 +235,90 @@ async def _assign_entities(ctx: ToolContext, area_id: str, entity_ids: list[str]
     return ToolResult.ok(envelope)
 
 
+def _list_floors(ctx: ToolContext) -> ToolResult:
+    floors = sorted(
+        ctx.registries.floors.values(),
+        key=lambda f: (f.level is None, f.level if f.level is not None else 0, f.name),
+    )
+    return ToolResult.ok(
+        {
+            "floors": [
+                {
+                    "floor_id": f.floor_id,
+                    "name": f.name,
+                    "level": f.level,
+                    "areas": sorted(
+                        a.name for a in ctx.registries.areas.values() if a.floor_id == f.floor_id
+                    ),
+                }
+                for f in floors
+            ],
+            "areas_without_floor": sorted(
+                a.name for a in ctx.registries.areas.values() if not a.floor_id
+            ),
+        }
+    )
+
+
+async def _create_floor(ctx: ToolContext, name: str, level: int | None) -> ToolResult:
+    kwargs: dict[str, Any] = {"name": name}
+    if level is not None:
+        kwargs["level"] = level
+    try:
+        result = await ctx.ws_client.send_command(
+            "config/floor_registry/create", write=True, **kwargs
+        )
+    except CommandError as exc:
+        return ToolResult.error("ha_error", f"{exc.code}: {exc.message}")
+    floor_id = result.get("floor_id") if isinstance(result, dict) else None
+    return ToolResult.ok(
+        {"action": "create_floor", "name": name, "level": level, "floor_id": floor_id}
+    )
+
+
+async def _floor_command(
+    ctx: ToolContext, command: str, kwargs: dict[str, Any], ok: dict[str, Any]
+) -> ToolResult:
+    try:
+        await ctx.ws_client.send_command(command, write=True, **kwargs)
+    except CommandError as exc:
+        return ToolResult.error("ha_error", f"{exc.code}: {exc.message}")
+    return ToolResult.ok(ok)
+
+
+async def _assign_floor(ctx: ToolContext, floor_id: str, area_refs: list[str]) -> ToolResult:
+    by_name = {a.name.lower(): a.area_id for a in ctx.registries.areas.values()}
+    results: list[dict[str, Any]] = []
+    for ref in area_refs:
+        area_id = ref if ref in ctx.registries.areas else by_name.get(ref.strip().lower())
+        if area_id is None:
+            results.append({"area": ref, "ok": False, "error": "no area with that id or name"})
+            continue
+        try:
+            await ctx.ws_client.send_command(
+                "config/area_registry/update", write=True, area_id=area_id, floor_id=floor_id
+            )
+            results.append({"area_id": area_id, "ok": True})
+        except CommandError as exc:
+            results.append({"area_id": area_id, "ok": False, "error": f"{exc.code}: {exc.message}"})
+    envelope: dict[str, Any] = {"action": "assign_floor", "floor_id": floor_id, "results": results}
+    if not all(r["ok"] for r in results):
+        return ToolResult.error(
+            "partial_failure", "some floor assignments failed — see results", data=envelope
+        )
+    return ToolResult.ok(envelope)
+
+
 TOOL = ToolDefinition(
     name="modify_areas",
     description=(
-        "Create, rename, or delete areas. Reassign devices and entities "
-        "between areas. All operations take effect immediately via HA's "
-        "websocket API (no file writes or reloads)."
+        "Create, rename, or delete areas; move devices and entities between areas. "
+        "Floors: list, create, rename, delete, and put areas on a floor. Takes effect "
+        "immediately (no file writes or reloads)."
     ),
     params_model=ModifyAreasParams,
     tier=Tier.MODIFY,
     handler=handler,
+    free_actions=frozenset({"list_floors"}),
 )
 register(TOOL)

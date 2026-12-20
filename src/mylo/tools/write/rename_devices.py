@@ -37,6 +37,7 @@ from mylo.ha.registries import DeviceEntry, EntityEntry
 from mylo.ha.ws_client import CommandError
 from mylo.tools.base import Tier, ToolDefinition, ToolResult
 from mylo.tools.context import ToolContext
+from mylo.tools.lookup import area_name, resolve_device
 from mylo.tools.registry import register
 
 
@@ -57,7 +58,7 @@ class RenameDevicesParams(BaseModel):
 async def handler(params: RenameDevicesParams, ctx: ToolContext) -> ToolResult:
     planned: list[tuple[DeviceEntry, str | None]] = []
     for entry in params.renames:
-        resolved = _resolve_device(ctx, entry.device)
+        resolved = resolve_device(ctx, entry.device)
         if isinstance(resolved, ToolResult):
             return resolved
         new_name = entry.new_name.strip() if entry.new_name is not None else None
@@ -97,29 +98,6 @@ async def handler(params: RenameDevicesParams, ctx: ToolContext) -> ToolResult:
     return ToolResult.ok(envelope)
 
 
-def _resolve_device(ctx: ToolContext, ref: str) -> DeviceEntry | ToolResult:
-    devices = ctx.registries.devices
-    if ref in devices:
-        return devices[ref]
-    lower = ref.strip().lower()
-    matches = [
-        d for d in devices.values() if lower in {n.lower() for n in (d.name_by_user, d.name) if n}
-    ]
-    if len(matches) == 1:
-        return matches[0]
-    if len(matches) > 1:
-        return ToolResult.error(
-            "ambiguous_device",
-            f"{len(matches)} devices are named {ref!r} — pass the device id",
-            data={"candidates": [_candidate(ctx, d) for d in matches]},
-        )
-    return ToolResult.error(
-        "device_not_found",
-        f"no device with id or name {ref!r}",
-        data={"did_you_mean": _fuzzy_devices(ctx, ref)},
-    )
-
-
 def _describe(ctx: ToolContext, device: DeviceEntry, new_name: str | None) -> dict[str, Any]:
     after = new_name or device.name or device.id
     entities = [e for e in ctx.registries.entities.values() if e.device_id == device.id]
@@ -134,7 +112,7 @@ def _describe(ctx: ToolContext, device: DeviceEntry, new_name: str | None) -> di
         "current_name": device.display_name,
         "new_name": after,
         "restores_integration_name": new_name is None,
-        "area": _area_name(ctx, device.area_id),
+        "area": area_name(ctx, device.area_id),
         "entity_count": len(entities),
         "entities_whose_display_name_changes": [
             {
@@ -161,30 +139,6 @@ def _display(device_name: str, entity: EntityEntry) -> str:
     if entity.original_name:
         return f"{device_name} {entity.original_name}"
     return device_name
-
-
-def _area_name(ctx: ToolContext, area_id: str | None) -> str | None:
-    if area_id is None:
-        return None
-    area = ctx.registries.areas.get(area_id)
-    return area.name if area else area_id
-
-
-def _candidate(ctx: ToolContext, d: DeviceEntry) -> dict[str, Any]:
-    return {
-        "device_id": d.id,
-        "name": d.display_name,
-        "area": _area_name(ctx, d.area_id),
-        "model": d.model,
-    }
-
-
-def _fuzzy_devices(ctx: ToolContext, query: str) -> list[dict[str, Any]]:
-    from rapidfuzz import fuzz, process
-
-    by_name = {d.display_name: d for d in ctx.registries.devices.values()}
-    results = process.extract(query, list(by_name), scorer=fuzz.WRatio, limit=5, score_cutoff=60.0)
-    return [_candidate(ctx, by_name[name]) for name, _score, _idx in results]
 
 
 TOOL = ToolDefinition(

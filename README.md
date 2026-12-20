@@ -170,10 +170,14 @@ Bulk rename, reorganize areas, manage labels — clean up your HA without clicki
 - "Move the office devices to the new upstairs area"
 - "Create a 'needs-attention' label and assign it to all unavailable sensors"
 - "Rename sensor.temp_1 to sensor.kitchen_temperature"
+- "Rename the Entryway Motion Sensor device to Basement Motion Sensor"
+- "Hide all the battery sensors and add 'dryer' as a voice alias for the laundry plug"
+- "Disable the old Hue bridge devices" / "Remove the dead Zigbee door sensor"
+- "Put the laundry room and the gym on the Basement floor"
 
-**Tools used:** `rename_entities`, `modify_areas`, `manage_labels`
+**Tools used:** `rename_entities`, `rename_devices`, `update_entities`, `modify_devices`, `modify_areas`, `manage_labels`
 
-Entity renames include an **optional reference cascade** — Mylo scans your automations.yaml, packages/agent.yaml, and all storage-mode dashboards for the old entity ID and shows you how many references exist before applying.
+Entity renames include an **optional reference cascade** — Mylo scans your automations.yaml, packages/agent.yaml, and all storage-mode dashboards for the old entity ID and shows you how many references exist before applying. Disabling or removing a device or entity works the same way: the preview lists every automation, script, scene and dashboard that uses it. Device removal is offered only where the integration supports it.
 
 ### Remember things
 
@@ -305,7 +309,7 @@ All providers use the same `api_key` field in the Configuration tab — just put
 
 For Ollama: set `ollama_url` in the Configuration tab to your Ollama server's address (e.g. `http://192.168.1.50:11434/v1`). Default is `http://host.docker.internal:11434/v1` which works if Ollama runs on the same machine as HA. Leave `api_key` empty for plain Ollama. If Ollama sits behind a gateway or proxy that requires a key (LiteLLM, Open-WebUI, a bearer-token reverse proxy), put that key in `api_key` and Mylo sends it as `Authorization: Bearer <key>`. Budget warnings are automatically disabled since cost is $0.
 
-**Ollama model sizing guide:** Mylo has 33 tools with complex schemas. Smaller models struggle to produce valid tool calls reliably.
+**Ollama model sizing guide:** Mylo has 35 tools with complex schemas. Smaller models struggle to produce valid tool calls reliably.
 
 | Size | Examples | Experience |
 |------|----------|-----------|
@@ -350,7 +354,7 @@ Mylo uses a three-tier permission system:
 | Tier | Actions | Approval required | Examples |
 |------|---------|-------------------|----------|
 | **Tier 1 — Read** | Query entities, devices, automations, logs, system info, read config files, record memory notes, list labels/areas/monitored entities/notification filters, stage a dashboard plan | No | `query_entities`, `memory_note`, `manage_labels list`, `plan_dashboard` |
-| **Tier 2 — Modify** | Write config files, modify automations, scripts, scenes, zones, and areas, rename entities, manage helpers, labels, monitored entities, and notification filters, apply a staged dashboard plan or custom card | Yes (preview first, then Apply) | `modify_automation`, `rename_entities`, `apply_dashboard_plan` |
+| **Tier 2 — Modify** | Write config files, modify automations, scripts, scenes, zones, areas, and floors, rename entities and devices, change entity settings, disable or remove devices, manage helpers, labels, monitored entities, and notification filters, apply a staged dashboard plan or custom card | Yes (preview first, then Apply) | `modify_automation`, `rename_entities`, `apply_dashboard_plan` |
 | **Tier 3 — Action** | Call HA services (lights, locks, covers, scripts, scenes), reload configuration | Yes (explicit confirmation) | `call_service`, `reload_config` |
 
 **Hard-blocked services** (can never be called, even with approval):

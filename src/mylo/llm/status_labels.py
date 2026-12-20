@@ -51,6 +51,8 @@ _LABELS: dict[str, str] = {
     "modify_areas": "Updating areas",
     "rename_entities": "Renaming",
     "rename_devices": "Renaming a device",
+    "update_entities": "Updating entity settings",
+    "modify_devices": "Updating devices",
     "manage_helpers": "Updating helpers",
     "manage_labels": "Updating labels",
     "manage_monitored": "Updating monitoring",
