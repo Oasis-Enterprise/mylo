@@ -78,6 +78,45 @@ describe("deriveTurnState", () => {
     expect(ctx.meta).toBe("2 entity names follow · entity IDs unchanged");
   });
 
+  it("describes entity settings changes with reference count", () => {
+    const items = [
+      assistant([
+        tool({
+          name: "update_entities",
+          data: {
+            preview: true,
+            entities: [{ entity_id: "sensor.dryer_power", name: "Dryer Power", changes: { enabled: {}, icon: {} } }],
+            references_to_disabled_entities: { "sensor.dryer_power": [{}, {}] },
+          },
+        }),
+      ]),
+    ];
+    const ctx = deriveTurnState(items).approvalContexts[0];
+    expect(ctx.description).toBe("Change settings for Dryer Power");
+    expect(ctx.meta).toBe("enabled · icon · used in 2 places");
+  });
+
+  it("marks device removal destructive and permanent", () => {
+    const items = [
+      assistant([
+        tool({
+          name: "modify_devices",
+          input: { action: "remove", devices: ["dev_plug"] },
+          data: {
+            preview: true,
+            action: "remove",
+            devices: [{ name: "Dryer Plug", entities: ["a", "b"] }],
+            references: { a: [{}] },
+          },
+        }),
+      ]),
+    ];
+    const ctx = deriveTurnState(items).approvalContexts[0];
+    expect(ctx.description).toBe("Remove device Dryer Plug");
+    expect(ctx.meta).toBe("2 entities · used in 1 place · permanent");
+    expect(ctx.destructive).toBe(true);
+  });
+
   it("clears once the user has replied", () => {
     const items = [
       assistant([tool({ name: "rename_entities", data: { preview: true } })]),

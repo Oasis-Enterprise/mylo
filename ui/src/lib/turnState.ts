@@ -168,6 +168,54 @@ function describeCall(call: ToolCallRecord): Omit<ApprovalContext, "destructive"
     }
   }
 
+  // Entity settings — name the entity (or count) and the settings touched.
+  if (call.name === "update_entities") {
+    const rows = (data.entities as Array<Record<string, unknown>> | undefined) ?? [];
+    if (rows.length > 0) {
+      const keys = new Set<string>();
+      for (const row of rows) {
+        Object.keys((row.changes as Record<string, unknown> | undefined) ?? {}).forEach((k) => keys.add(k));
+      }
+      const refs = countReferences(data.references_to_disabled_entities);
+      const parts = [...keys].map((k) => k.replace(/_/g, " "));
+      if (refs > 0) parts.push(`used in ${refs} place${refs === 1 ? "" : "s"}`);
+      return {
+        description:
+          rows.length === 1
+            ? `Change settings for ${String(rows[0].name ?? rows[0].entity_id ?? "")}`
+            : `Change settings for ${rows.length} entities`,
+        meta: parts.join(" · "),
+        tierLabel: "TIER-2",
+      };
+    }
+  }
+
+  // Device disable / enable / remove — removal is flagged destructive
+  // by its action name; say "permanent" in the meta too.
+  if (call.name === "modify_devices") {
+    const rows = (data.devices as Array<Record<string, unknown>> | undefined) ?? [];
+    if (rows.length > 0) {
+      const action = String(data.action ?? input.action ?? "");
+      const verb = action.charAt(0).toUpperCase() + action.slice(1);
+      const entities = rows.reduce(
+        (sum, row) => sum + (Array.isArray(row.entities) ? row.entities.length : 0),
+        0,
+      );
+      const refs = countReferences(data.references);
+      const parts = [`${entities} entit${entities === 1 ? "y" : "ies"}`];
+      if (action !== "enable") parts.push(`used in ${refs} place${refs === 1 ? "" : "s"}`);
+      if (action === "remove") parts.push("permanent");
+      return {
+        description:
+          rows.length === 1
+            ? `${verb} device ${String(rows[0].name ?? "")}`
+            : `${verb} ${rows.length} devices`,
+        meta: parts.join(" · "),
+        tierLabel: "TIER-2",
+      };
+    }
+  }
+
   // Service calls — describe "light.turn_on on light.kitchen" so the
   // user can sanity-check target + payload before approving.
   if (call.name === "call_service") {
@@ -226,6 +274,15 @@ function describeCall(call: ToolCallRecord): Omit<ApprovalContext, "destructive"
     description: `${toolLabel(call.name)} (preview)`,
     tierLabel: "TIER-2",
   };
+}
+
+// Total places across a {entity_id: [location, ...]} references map.
+function countReferences(refs: unknown): number {
+  if (!refs || typeof refs !== "object") return 0;
+  return Object.values(refs as Record<string, unknown>).reduce<number>(
+    (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+    0,
+  );
 }
 
 export function buildApprovalContext(call: ToolCallRecord): ApprovalContext {
