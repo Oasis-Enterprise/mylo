@@ -145,6 +145,29 @@ function describeCall(call: ToolCallRecord): Omit<ApprovalContext, "destructive"
     }
   }
 
+  // Device rename — the preview carries resolved names (the model may
+  // have passed a device id), so read them from data, not input.
+  if (call.name === "rename_devices") {
+    const rows = (data.renames as Array<Record<string, unknown>> | undefined) ?? [];
+    if (rows.length > 0) {
+      const r = rows[0];
+      const follow = rows.reduce(
+        (sum, row) =>
+          sum +
+          (Array.isArray(row.entities_whose_display_name_changes)
+            ? row.entities_whose_display_name_changes.length
+            : 0),
+        0,
+      );
+      return {
+        description: rows.length === 1 ? "Rename device" : `Rename ${rows.length} devices`,
+        diff: { before: String(r.current_name ?? ""), after: String(r.new_name ?? "") },
+        meta: `${follow} entity name${follow === 1 ? "" : "s"} follow · entity IDs unchanged`,
+        tierLabel: "TIER-2",
+      };
+    }
+  }
+
   // Service calls — describe "light.turn_on on light.kitchen" so the
   // user can sanity-check target + payload before approving.
   if (call.name === "call_service") {

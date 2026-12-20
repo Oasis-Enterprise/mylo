@@ -53,6 +53,31 @@ describe("deriveTurnState", () => {
     expect(st.approvalContexts[0].tierLabel).toBe("TIER-2");
   });
 
+  it("describes a device rename from the resolved preview names", () => {
+    const items = [
+      assistant([
+        tool({
+          name: "rename_devices",
+          input: { renames: [{ device: "dev_motion", new_name: "Basement Motion Sensor" }] },
+          data: {
+            preview: true,
+            renames: [
+              {
+                current_name: "Entryway Motion Sensor",
+                new_name: "Basement Motion Sensor",
+                entities_whose_display_name_changes: [{}, {}],
+              },
+            ],
+          },
+        }),
+      ]),
+    ];
+    const ctx = deriveTurnState(items).approvalContexts[0];
+    expect(ctx.description).toBe("Rename device");
+    expect(ctx.diff).toEqual({ before: "Entryway Motion Sensor", after: "Basement Motion Sensor" });
+    expect(ctx.meta).toBe("2 entity names follow · entity IDs unchanged");
+  });
+
   it("clears once the user has replied", () => {
     const items = [
       assistant([tool({ name: "rename_entities", data: { preview: true } })]),
