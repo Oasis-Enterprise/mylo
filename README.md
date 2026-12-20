@@ -305,7 +305,7 @@ All providers use the same `api_key` field in the Configuration tab — just put
 
 For Ollama: set `ollama_url` in the Configuration tab to your Ollama server's address (e.g. `http://192.168.1.50:11434/v1`). Default is `http://host.docker.internal:11434/v1` which works if Ollama runs on the same machine as HA. Leave `api_key` empty for plain Ollama. If Ollama sits behind a gateway or proxy that requires a key (LiteLLM, Open-WebUI, a bearer-token reverse proxy), put that key in `api_key` and Mylo sends it as `Authorization: Bearer <key>`. Budget warnings are automatically disabled since cost is $0.
 
-**Ollama model sizing guide:** Mylo has 32 tools with complex schemas. Smaller models struggle to produce valid tool calls reliably.
+**Ollama model sizing guide:** Mylo has 33 tools with complex schemas. Smaller models struggle to produce valid tool calls reliably.
 
 | Size | Examples | Experience |
 |------|----------|-----------|

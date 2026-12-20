@@ -61,6 +61,7 @@ _DEFAULT_MODULES: tuple[str, ...] = (
     "mylo.tools.write.apply_dashboard_plan",
     "mylo.tools.write.apply_custom_card",
     "mylo.tools.write.rename_entities",
+    "mylo.tools.write.rename_devices",
     "mylo.tools.write.manage_monitored",
     "mylo.tools.write.manage_notification_filters",
     "mylo.tools.write.manage_helpers",

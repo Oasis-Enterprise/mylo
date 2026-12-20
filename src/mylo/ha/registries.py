@@ -59,6 +59,9 @@ class EntityEntry:
     labels: tuple[str, ...]
     disabled_by: str | None
     hidden_by: str | None
+    # Why: when True and ``name`` is unset, HA builds the displayed name from
+    # the device name, so renaming the device renames this entity on screen.
+    has_entity_name: bool = False
 
     @property
     def friendly_name(self) -> str:
@@ -81,6 +84,7 @@ class EntityEntry:
             labels=tuple(labels),
             disabled_by=raw.get("disabled_by"),
             hidden_by=raw.get("hidden_by"),
+            has_entity_name=bool(raw.get("has_entity_name", False)),
         )
 
 
