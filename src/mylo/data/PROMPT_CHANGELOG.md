@@ -5,6 +5,18 @@ first-class versioned artifacts. Every change to ``system_prompt.txt``
 bumps the version in the first line of that file and adds an entry
 here explaining what changed and why.
 
+## 0.11.0 — 2026-12-20 (Devices)
+
+- Write flow: `rename_devices` joins the tier-2 list. Mylo had no way to
+  rename a device in Settings → Devices and told the user to do it by hand.
+- New bullet separating device names from entity names: renaming a device
+  never changes entity_ids, and matching entity_ids are a separate
+  rename_entities preview.
+- Area moves point at modify_areas (assign_device / assign_entity). Mylo
+  had the capability but still asked the user to move a device manually.
+- modify_areas joins the list of tools whose first call returns
+  confirmation_required (it has no dry_run).
+
 ## 0.10.0 — 2026-10-27 (Cost)
 
 - Per-turn context moves out of the system prompt into a `<turn_context>`
