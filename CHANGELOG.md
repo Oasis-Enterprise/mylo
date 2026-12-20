@@ -5,6 +5,19 @@ All notable changes to Mylo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] — 2026-12-20
+
+### Added
+- **Mylo can rename devices.** Ask it to rename a device and it changes the name shown in **Settings → Devices**. Before, it could only rename entities and asked you to rename the device yourself. The preview shows the new name and which entity names will change with it, because many entities show their device's name. Entity IDs never change; if you want them to match, Mylo previews that as a separate change. You can also ask it to restore the name the integration gave the device.
+
+### Changed
+- Mylo moves devices and entities between areas itself instead of asking you to do it in Settings.
+
+### Developer
+- New tier-2 tool `rename_devices` (`config/device_registry/update` with `name_by_user`; `null` restores the integration name). 33 tools.
+- `EntityEntry.has_entity_name` is read from the entity registry.
+- Prompt 0.11.0: `rename_devices` in the tier-2 list, device vs entity names, area moves via `modify_areas`, which joins the confirm-then-Apply list.
+
 ## [1.9.2] — 2026-11-18
 
 ### Fixed
