@@ -5,6 +5,21 @@ All notable changes to Mylo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] — 2026-12-20
+
+### Added
+- **Entity settings.** Mylo can enable or disable an entity, show or hide it, change its icon, add or remove voice aliases, expose it to Assist or stop exposing it, and set how many decimals a sensor shows. The preview shows each setting before and after.
+- **Disable, enable or remove devices.** Removing a device is permanent and can unpair Zigbee or Z-Wave devices, so Mylo suggests disabling first. It only removes a device when Home Assistant confirms the integration allows it; otherwise it offers to disable instead.
+- **See what breaks first.** Before disabling an entity or disabling or removing a device, the preview lists the automations, scripts, scenes and dashboards that use it, including automations built in the UI, which refer to devices by internal ID. It also lists the files and dashboards it checked, so "nothing found" means "nothing in these places".
+- **Floors.** Mylo can list, create, rename and delete floors and put areas on a floor. Its picture of your home now shows each area's floor.
+
+### Developer
+- New tier-2 tools `update_entities` (`config/entity_registry/update`, `homeassistant/expose_entity`) and `modify_devices` (disable/enable via `config/device_registry/update`; remove via `config/device_registry/remove`, falling back to `remove_config_entry` on older HA). 35 tools.
+- `modify_areas` gains `list_floors` (free), `create_floor`, `rename_floor`, `delete_floor`, `assign_floor`.
+- `tools/references.py` scans YAML config, packages and storage dashboards for entity_ids, entity registry ids and device ids. `tools/lookup.py` shares device/floor resolution.
+- Registries load floors (tolerant of HA without a floor registry), entity icon and registry id, and device config entries.
+- Prompt 0.12.0.
+
 ## [1.10.0] — 2026-12-20
 
 ### Added
